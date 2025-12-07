@@ -105,26 +105,9 @@ async def list_tools():
 
 
 @app.post("/call", response_model=ToolCallResponse)
-async def call_tool(
-    request: ToolCallRequest,
-    x_forwarded_user: Optional[str] = Header(None),
-    x_forwarded_email: Optional[str] = Header(None),
-):
-    """
-    Execute MCP tool call.
-    
-    When behind Authentik OAuth proxy:
-    - Authentik validates OAuth token
-    - Authentik sets X-Forwarded-User and X-Forwarded-Email headers
-    - We trust these headers (server must be behind proxy!)
-    """
+async def call_tool(request: ToolCallRequest):
+    """Execute MCP tool call."""
     try:
-        # Log authentication info from OAuth proxy
-        if x_forwarded_user:
-            logger.info(f"Request from user: {x_forwarded_user} ({x_forwarded_email})")
-        elif config.mcp_auth_enabled:
-            logger.warning("Auth enabled but no X-Forwarded-User header - is OAuth proxy configured?")
-        
         tool_name = request.tool
         arguments = request.arguments
         
@@ -215,7 +198,6 @@ async def startup_event():
     logger.info(f"Starting {config.server_name} HTTP server...")
     logger.info(f"Prometheus URL: {config.prometheus_url}")
     logger.info(f"Loki URL: {config.loki_url}")
-    logger.info("⚠️  Server trusts X-Forwarded-User headers - MUST be behind OAuth proxy!")
 
 
 if __name__ == "__main__":
