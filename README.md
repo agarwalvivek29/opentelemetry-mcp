@@ -6,39 +6,37 @@ MCP server for querying Prometheus metrics and Loki logs with OIDC authenticatio
 
 - Query Prometheus metrics (PromQL)
 - Query Loki logs (LogQL)
-- OIDC authentication (Authentik, Keycloak, Auth0, etc.)
+- HTTP API for K8s deployment
 - Service discovery (metrics, labels, log streams)
 
 ## Quick Start
 
-### 1. Install
+### Local Development
 
 ```bash
+# 1. Install
 git clone <your-repo-url>
 cd otel-mcp
 uv sync
-```
 
-### 2. Configure
+# 2. Configure .env
+cp .env.example .env
+# Edit .env with your Prometheus/Loki URLs
 
-Create `.env`:
-
-```bash
-# Backends
-PROMETHEUS_URL=http://localhost:9090
-LOKI_URL=http://localhost:3100
-
-# OIDC Authentication (optional)
-MCP_AUTH_ENABLED=false
-# MCP_OIDC_ISSUER=https://auth.company.com/application/o/otel-mcp/
-# MCP_OIDC_CLIENT_ID=your-client-id
-# MCP_OIDC_AUDIENCE=your-client-id
-```
-
-### 3. Run
-
-```bash
+# 3. Run (stdio mode for local MCP)
 uv run python -m src.server
+```
+
+### Production (Kubernetes + Authentik)
+
+See [K8S_DEPLOYMENT.md](./K8S_DEPLOYMENT.md) for full deployment guide.
+
+```bash
+# Build and deploy
+docker build -t your-registry/otel-mcp:latest .
+kubectl apply -f k8s/
+
+# Access at https://otel-mcp.your-domain.com
 ```
 
 ## Available Tools
@@ -56,50 +54,48 @@ uv run python -m src.server
 - `list_log_labels` - List log stream labels
 - `list_log_label_values` - Get log label values
 
-## Authentication
+## Usage
 
-### Setup OIDC Provider (Authentik example)
+### Production: K8s with Authentik OAuth Proxy
 
-1. **Create OAuth2 Provider** in Authentik:
-   - Type: OAuth2/OpenID Provider
-   - Client Type: Confidential
-   - Copy Client ID and Client Secret
+Deploy HTTP server behind Authentik for authentication.
 
-2. **Update `.env`**:
-   ```bash
-   MCP_AUTH_ENABLED=true
-   MCP_OIDC_ISSUER=https://your-authentik.com/application/o/otel-mcp/
-   MCP_OIDC_CLIENT_ID=your-client-id
-   MCP_OIDC_AUDIENCE=your-client-id
-   ```
-
-### Get Token
+See [K8S_DEPLOYMENT.md](./K8S_DEPLOYMENT.md) for complete setup.
 
 ```bash
-# Password grant
-uv run python scripts/get_token.py \
-  --issuer "https://auth.company.com/application/o/otel-mcp/" \
-  --client-id "your-client-id" \
-  --username "your-username" \
-  --password "your-password" \
-  --grant-type password
+# Build and deploy
+docker build -t registry/otel-mcp:latest .
+kubectl apply -f k8s/
 
-# Or set env vars
-export OIDC_USERNAME="username"
-export OIDC_PASSWORD="password"
-uv run python scripts/get_token.py --grant-type password
+# Use the API
+curl -H "Authorization: Bearer YOUR_TOKEN" \
+  https://otel-mcp.your-domain.com/tools
+
+curl -X POST https://otel-mcp.your-domain.com/call \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"tool": "query_prometheus", "arguments": {"query": "up"}}'
 ```
 
-### Use Token
+### Local: MCP stdio (Development)
 
-Include `_auth_token` in tool calls:
+For local MCP clients like Claude Desktop.
 
-```json
+```bash
+# Run stdio server
+uv run python -m src.server
+
+# Claude Desktop config
 {
-  "tool": "query_prometheus",
-  "arguments": {
-    "_auth_token": "eyJhbGci...",
-    "query": "up"
+  "mcpServers": {
+    "otel-mcp": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/otel-mcp", "run", "python", "-m", "src.server"],
+      "env": {
+        "PROMETHEUS_URL": "http://localhost:9090",
+        "LOKI_URL": "http://localhost:3100"
+      }
+    }
   }
 }
 ```

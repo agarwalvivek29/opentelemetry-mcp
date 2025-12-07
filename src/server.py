@@ -11,7 +11,6 @@ from .config import config
 from .backends.prometheus import PrometheusClient
 from .backends.loki import LokiClient
 from .tools import prometheus_tools, loki_tools
-from .auth import OIDCAuthenticator, AuthenticationError
 
 # Setup logging
 logging.basicConfig(
@@ -24,21 +23,6 @@ logger = logging.getLogger(__name__)
 prometheus_client = PrometheusClient(config.prometheus)
 loki_client = LokiClient(config.loki)
 
-# Initialize OIDC authenticator if auth is enabled
-authenticator: Optional[OIDCAuthenticator] = None
-if config.mcp_auth_enabled:
-    if not config.mcp_oidc_issuer or not config.mcp_oidc_client_id:
-        raise ValueError("OIDC issuer and client_id are required when auth is enabled")
-    
-    authenticator = OIDCAuthenticator(
-        issuer=config.mcp_oidc_issuer,
-        client_id=config.mcp_oidc_client_id,
-        audience=config.mcp_oidc_audience,
-        jwks_uri=config.mcp_oidc_jwks_uri,
-    )
-    logger.info(f"OIDC authentication enabled with issuer: {config.mcp_oidc_issuer}")
-else:
-    logger.info("OIDC authentication disabled")
 
 # Create MCP server
 app = Server(config.server_name)
@@ -248,47 +232,11 @@ async def list_tools() -> list[Tool]:
     return TOOLS
 
 
-async def _authenticate_request(arguments: dict) -> None:
-    """
-    Authenticate request if OIDC is enabled.
-    
-    Expects an '_auth_token' field in arguments when auth is enabled.
-    This field is automatically removed from arguments after validation.
-    
-    Args:
-        arguments: Tool call arguments
-        
-    Raises:
-        AuthenticationError: If authentication fails
-    """
-    if not config.mcp_auth_enabled or not authenticator:
-        return  # No auth required
-    
-    # Extract auth token from arguments
-    auth_token = arguments.pop("_auth_token", None)
-    
-    if not auth_token:
-        raise AuthenticationError(
-            "Authentication required. Please provide '_auth_token' in your request."
-        )
-    
-    # Validate token
-    try:
-        claims = await authenticator.validate_token(auth_token)
-        logger.info(f"Request authenticated for user: {claims.get('preferred_username', claims.get('sub'))}")
-    except AuthenticationError as e:
-        logger.warning(f"Authentication failed: {e}")
-        raise
-
-
 @app.call_tool()
 async def call_tool(name: str, arguments: Any) -> list[TextContent]:
     """Handle tool calls."""
     try:
         logger.info(f"Tool called: {name} with arguments: {arguments}")
-        
-        # Authenticate request if OIDC is enabled
-        await _authenticate_request(arguments)
         
         # Prometheus tools
         if name == "query_prometheus":

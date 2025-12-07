@@ -45,12 +45,6 @@ class Config(BaseSettings):
     max_query_results: int = Field(default=10000)
     default_time_range: str = Field(default="1h")
 
-    # MCP Server Authentication (OIDC)
-    mcp_auth_enabled: bool = Field(default=False)
-    mcp_oidc_issuer: Optional[str] = Field(default=None)
-    mcp_oidc_client_id: Optional[str] = Field(default=None)
-    mcp_oidc_audience: Optional[str] = Field(default=None)
-    mcp_oidc_jwks_uri: Optional[str] = Field(default=None)
 
     # Prometheus settings
     prometheus_url: str = Field(default="http://localhost:9090")
@@ -75,15 +69,6 @@ class Config(BaseSettings):
         "case_sensitive": False,
         "extra": "ignore"
     }
-
-    def model_post_init(self, __context) -> None:
-        """Validate configuration after initialization."""
-        # Validate OIDC settings if auth is enabled
-        if self.mcp_auth_enabled:
-            if not self.mcp_oidc_issuer:
-                raise ValueError("MCP_OIDC_ISSUER is required when MCP_AUTH_ENABLED=true")
-            if not self.mcp_oidc_client_id:
-                raise ValueError("MCP_OIDC_CLIENT_ID is required when MCP_AUTH_ENABLED=true")
 
     @property
     def prometheus(self) -> PrometheusConfig:
